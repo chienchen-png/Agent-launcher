@@ -147,7 +147,7 @@
 ### 1. 克隆仓库
 
 ```bash
-git clone https://github.com/你的用户名/agent-launcher.git
+git clone https://github.com/chienchen-png/agent-launcher.git
 cd agent-launcher
 ```
 
