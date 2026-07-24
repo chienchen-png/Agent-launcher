@@ -1,0 +1,180 @@
+* {
+    font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    font-size: 14px;
+}
+
+#RootWindow {
+    background: transparent;
+}
+
+#WindowContainer {
+    background: #F7F8FA;
+    border: 1.5px solid #D9D9D9;
+    border-radius: 12px;
+}
+
+#TitleBar {
+    background: #FFFFFF;
+    border-bottom: 1px solid #E8E8E8;
+    border-top-left-radius: 10px;
+    border-top-right-radius: 10px;
+    min-height: 44px;
+    max-height: 44px;
+}
+
+#WindowTitle {
+    color: #1F1F1F;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+#WindowControl, #CloseControl {
+    border: none;
+    background: transparent;
+    color: #595959;
+    border-radius: 6px;
+    min-width: 32px;
+    min-height: 28px;
+}
+
+#WindowControl:hover {
+    background: #F0F5FF;
+    color: #1677FF;
+}
+
+#CloseControl:hover {
+    background: #FFF1F0;
+    color: #FF4D4F;
+}
+
+#NavBar {
+    background: #FFFFFF;
+    border-right: 1px solid #E8E8E8;
+    min-width: 220px;
+    max-width: 220px;
+}
+
+#AppLogo {
+    color: #1677FF;
+    font-size: 21px;
+    font-weight: 700;
+}
+
+#AppSubtitle, #NavFooter, #PageIntro, #MutedText {
+    color: #8C8C8C;
+}
+
+QLabel[navItem="true"] {
+    color: #595959;
+    padding-left: 16px;
+    border-radius: 10px;
+}
+
+QLabel[navItem="true"]:hover {
+    background: #F0F5FF;
+    color: #1677FF;
+}
+
+QLabel[navItem="true"][active="true"] {
+    background: #E6F4FF;
+    color: #1677FF;
+    font-weight: 700;
+}
+
+/* Plain check rows — no box, just clean lines */
+#CheckRow {
+    background: #FFFFFF;
+    border: 1px solid #EBEBEB;
+    border-radius: 10px;
+}
+
+/* Config cards — check + setup merged */
+QFrame#ConfigCard {
+    background: #FFFFFF;
+    border: 1.5px solid #E8E8E8;
+    border-radius: 12px;
+}
+
+QFrame#ApiForm, QFrame#TargetForm {
+    background: #FAFAFA;
+    border: 1px solid #EBEBEB;
+    border-radius: 10px;
+    margin: -4px 0 4px 0;
+}
+QFrame#AgentCard {
+    background: #FFFFFF;
+    border: 1.5px solid #E8E8E8;
+    border-radius: 14px;
+}
+
+#PageTitle {
+    color: #1F1F1F;
+    font-size: 28px;
+    font-weight: 700;
+}
+
+/* PDF 阅读器 */
+#PdfViewer {
+    background: #FFFFFF;
+    border: 1px solid #E8E8E8;
+    border-radius: 12px;
+}
+
+#PageIntro {
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+#CardTitle, #SectionTitle {
+    color: #262626;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+#InfoPanel {
+    background: #F5FAFF;
+    border: 1px solid #BAE0FF;
+    border-radius: 12px;
+}
+
+QLineEdit {
+    background: #FFFFFF;
+    border: 1px solid #D9D9D9;
+    border-radius: 8px;
+    min-height: 36px;
+    padding: 0 10px;
+    color: #262626;
+}
+
+QLineEdit:focus {
+    border: 1px solid #1677FF;
+    background: #FFFFFF;
+}
+
+QProgressBar {
+    background: #E6F4FF;
+    border: none;
+    border-radius: 8px;
+    color: #262626;
+    min-height: 18px;
+    text-align: center;
+}
+
+QProgressBar::chunk {
+    background: #1677FF;
+    border-radius: 8px;
+}
+
+#LogConsole {
+    background: #111827;
+    color: #D1FAE5;
+    border: 1px solid #1F2937;
+    border-radius: 12px;
+    padding: 12px;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 12px;
+}
+
+QMessageBox {
+    background: #FFFFFF;
+}

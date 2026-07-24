@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+dist/
+build/
+*.spec
+
+# Virtual environment
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+
+# Large binary installers
+Installers/
+
+# Logs
+log/
+*.log
+
+# User config (contains API keys)
+config/settings.json
+
+# Production data (financial records)
+Agents/
+Templates/*/项目空间/
+Templates/*/用户上传数据库/
+Templates/*/.venv/
+Templates/*/__pycache__/
+Templates/*/工具脚本/__pycache__/
+Templates/*/修改日志/
+
+# OS
+Thumbs.db
+.DS_Store
+Desktop.ini
