@@ -125,10 +125,10 @@
 │   ├── progress_widgets.py      # 平滑进度条
 │   └── status_indicator.py      # 颜色渐变状态指示灯
 │
-├── Templates/                   # Agent 模板（部署源）
-│   └── Finance Recon Agent/     # 财务智能体模板
+├── Agents/                      # 智能体（直接读取，启动器部署源）
+│   └── Finance Recon Agent/     # 财务智能校验智能体
 │
-├── Installers/                  # 离线安装包（运行时复制）
+├── Installers/                  # 离线安装包（首次运行时自动复制）
 ├── log/                         # 部署日志
 └── dist/                        # 打包输出（构建时生成）
 ```
