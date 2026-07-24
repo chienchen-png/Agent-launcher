@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from .paths import TEMPLATES_DIR
+from .paths import AGENTS_DIR
 
 
 @dataclass
@@ -19,9 +19,9 @@ class AgentInfo:
 
 def discover_agents() -> list[AgentInfo]:
     agents: list[AgentInfo] = []
-    if not TEMPLATES_DIR.exists():
+    if not AGENTS_DIR.exists():
         return agents
-    for child in sorted(TEMPLATES_DIR.iterdir()):
+    for child in sorted(AGENTS_DIR.iterdir()):
         if not child.is_dir():
             continue
         readme = child / "README.md"

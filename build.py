@@ -28,7 +28,7 @@ def main() -> int:
         "--add-data",
         f"{ROOT / 'assets'};assets",
         "--add-data",
-        f"{ROOT / 'Templates'};Templates",
+        f"{ROOT / 'Agents'};Agents",
         "--add-data",
         f"{ROOT / 'Installers'};Installers",
         str(ENTRY),

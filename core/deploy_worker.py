@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
 
-from .paths import AGENT_TEMPLATE_DIR, LOG_DIR
+from .paths import AGENT_SOURCE_DIR, LOG_DIR
 from .vscode_manager import write_finance_settings
 
 
@@ -58,8 +58,8 @@ class DeployWorker(QThread):
         self.log.emit(line)
 
     def _deploy(self) -> None:
-        if not AGENT_TEMPLATE_DIR.exists():
-            raise RuntimeError(f"未找到 Agent 模板文件夹: {AGENT_TEMPLATE_DIR}")
+        if not AGENT_SOURCE_DIR.exists():
+            raise RuntimeError(f"未找到 Agent 文件夹: {AGENT_SOURCE_DIR}")
         if not self.target_folder.exists():
             self.target_folder.mkdir(parents=True, exist_ok=True)
 
@@ -95,8 +95,8 @@ class DeployWorker(QThread):
         self._append("VS Code 已启动。")
 
     def _copy_template(self) -> None:
-        for source in AGENT_TEMPLATE_DIR.rglob("*"):
-            relative = source.relative_to(AGENT_TEMPLATE_DIR)
+        for source in AGENT_SOURCE_DIR.rglob("*"):
+            relative = source.relative_to(AGENT_SOURCE_DIR)
             destination = self.target_folder / relative
             if source.is_dir():
                 destination.mkdir(parents=True, exist_ok=True)

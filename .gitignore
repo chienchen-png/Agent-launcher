@@ -25,14 +25,16 @@ log/
 # User config (contains API keys)
 config/settings.json
 
-# Production data (financial records)
-Agents/
-Templates/*/项目空间/
-Templates/*/用户上传数据库/
-Templates/*/.venv/
-Templates/*/__pycache__/
-Templates/*/工具脚本/__pycache__/
-Templates/*/修改日志/
+# Agent data (keep source code, exclude runtime data)
+Agents/**/.git/
+Agents/**/.venv/
+Agents/**/__pycache__/
+Agents/**/项目空间/
+Agents/**/用户上传数据库/
+Agents/**/数据库/
+Agents/**/修改日志/
+Agents/**/结果输出/
+Agents/**/工作状态.json
 
 # OS
 Thumbs.db

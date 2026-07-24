@@ -165,7 +165,7 @@ class WelcomePage(QWidget):
     def _populate_agents(self) -> None:
         agents = discover_agents()
         if not agents:
-            empty = QLabel("未发现可用的 Agent 模板。\n请将 Agent 文件夹放入 Templates/ 目录。")
+            empty = QLabel("未发现可用的 Agent。\n请将 Agent 文件夹放入 Agents/ 目录。")
             empty.setStyleSheet("color: #8C8C8C; font-size: 14px; padding: 40px;")
             empty.setAlignment(Qt.AlignCenter)
             self.agent_list.insertWidget(0, empty)
