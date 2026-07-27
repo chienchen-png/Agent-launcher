@@ -17,6 +17,7 @@ class LoadingBar(QWidget):
         self._target = 0.0
         self._finished = False
         self._delay_timer: QTimer | None = None
+        self._indeterminate_anim: QPropertyAnimation | None = None
         self.setFixedHeight(3)
         self.setVisible(False)
 
@@ -44,9 +45,32 @@ class LoadingBar(QWidget):
         if self._finished:
             return
         self._finished = True
+        # 如果正在进行不确定进度动画，先停掉
+        if self._indeterminate_anim and self._indeterminate_anim.state() == QPropertyAnimation.Running:
+            self._indeterminate_anim.stop()
+            self._indeterminate_anim = None
         remaining = 1.0 - self._progress
         dur = max(scaled_duration(int(min_duration_ms * remaining), self.animation_factor), 80)
         self._animate_to(1.0, dur, on_done=self._hide_after)
+
+    def start_indeterminate(self) -> None:
+        """不确定进度模式：来回扫动动画，适用安装、下载等无法预知时长的长任务。
+        调用 finish() 后自动停止并冲到 100%。"""
+        self._finished = False
+        self._progress = 0.05
+        self.setVisible(True)
+        if self.animation_factor <= 0:
+            self._progress = 0.85
+            self.update()
+            return
+        self._indeterminate_anim = QPropertyAnimation(self, b"progress", self)
+        self._indeterminate_anim.setStartValue(0.05)
+        self._indeterminate_anim.setKeyValueAt(0.5, 0.85)
+        self._indeterminate_anim.setEndValue(0.05)
+        self._indeterminate_anim.setDuration(2200)
+        self._indeterminate_anim.setLoopCount(-1)
+        self._indeterminate_anim.setEasingCurve(QEasingCurve.InOutCubic)
+        self._indeterminate_anim.start()
 
     def _animate_to(self, target: float, duration: int, on_done: object = None) -> None:
         if self.animation_factor <= 0:

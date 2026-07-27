@@ -2,17 +2,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThreadPool, Signal, QTimer
+from PySide6.QtCore import Qt, QThreadPool, Signal
 from PySide6.QtWidgets import (
-    QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
-    QMessageBox, QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
+    QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
+    QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton,
+    QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from core.config_manager import ConfigManager
 from core.env_checker import EnvChecker, validate_target_folder
-from core.tasks import ApiTestTask, EnvCheckTask, InstallTask
+from core.tasks import ApiTestTask, EnvCheckTask, InstallTask, InstallSignals
 from widgets.animated_button import AnimatedButton
 from widgets.loading_bar import LoadingBar
+from widgets.progress_widgets import AnimatedProgressBar
 from widgets.status_indicator import StatusIndicator
 
 
@@ -74,6 +76,307 @@ class _ConfigCard(QFrame):
         self.indicator.set_state(state, text)
 
 
+
+
+# ══════════════════════════════════════════════════════════════
+#  安装进度弹窗（含实时进度 + 日志 + 取消）
+# ══════════════════════════════════════════════════════════════
+
+class _InstallProgressDialog(QDialog):
+    """安装确认 + 实时进度弹窗。"""
+
+    def __init__(self, kind: str, default_path: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.kind = kind
+        title = "安装 VS Code" if kind == "vscode" else "安装 Python"
+        self.setWindowTitle(title)
+        self.setMinimumWidth(520)
+        self.install_path = default_path
+        self.create_shortcut = True
+
+        layout = QVBoxLayout(self)
+        layout.setSpacing(16)
+        layout.setContentsMargins(24, 20, 24, 20)
+
+        # ── 上半区：路径选择 + 勾选项 ──
+        heading = QLabel(title)
+        heading.setStyleSheet("font-size: 16px; font-weight: 700; color: #1F1F1F;")
+        layout.addWidget(heading)
+
+        if kind == "vscode":
+            hint_text = (
+                "⚠ 请注意：\n"
+                "• 安装路径请使用纯英文路径（不要包含中文、空格），防止后期报错\n"
+                "• VS Code 安装后会自动加入系统 PATH"
+            )
+        else:
+            hint_text = (
+                "⚠ 请注意：\n"
+                "• Python MSIX 将安装到系统默认位置（Windows 应用目录）\n"
+                "• 安装路径请使用纯英文路径，不要包含中文或特殊字符"
+            )
+        hint = QLabel(hint_text)
+        hint.setStyleSheet("font-size: 13px; color: #FA8C16; background: #FFF7E6; border-radius: 6px; padding: 12px;")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+
+        form = QFormLayout()
+        form.setSpacing(10)
+
+        if kind == "vscode":
+            path_row = QHBoxLayout()
+            self.path_input = QLineEdit(default_path)
+            self.path_input.setMinimumHeight(32)
+            self.path_input.setStyleSheet(
+                "QLineEdit { border: 1px solid #D9D9D9; border-radius: 6px; padding: 0 10px;"
+                " font-size: 13px; color: #262626; background: #FFF; }"
+                "QLineEdit:focus { border-color: #1677FF; }"
+            )
+            browse_btn = AnimatedButton("浏览…", "secondary", False, 1.0)
+            browse_btn.setFixedWidth(80)
+            browse_btn.clicked.connect(self._browse_path)
+            path_row.addWidget(self.path_input, 1)
+            path_row.addWidget(browse_btn)
+            form.addRow("安装路径：", path_row)
+        else:
+            py_path_hint = QLabel(
+                "Python MSIX 只能安装到系统默认位置（%LOCALAPPDATA%\\Microsoft\\WindowsApps），\n"
+                "无需选择路径。"
+            )
+            py_path_hint.setStyleSheet("font-size: 12px; color: #8C8C8C;")
+            py_path_hint.setWordWrap(True)
+            form.addRow("安装位置：", py_path_hint)
+
+        self.shortcut_cb = QCheckBox("在桌面创建快捷方式（推荐）")
+        self.shortcut_cb.setChecked(True)
+        self.shortcut_cb.setStyleSheet("font-size: 14px; color: #262626; spacing: 8px;")
+        layout.addLayout(form)
+        layout.addWidget(self.shortcut_cb)
+
+        # ── 下半区：安装进度（初始隐藏） ──
+        self.progress_area = QFrame()
+        self.progress_area.setVisible(False)
+        pa = QVBoxLayout(self.progress_area)
+        pa.setContentsMargins(0, 8, 0, 0)
+        pa.setSpacing(8)
+
+        self.status_label = QLabel("正在安装…")
+        self.status_label.setStyleSheet("font-size: 14px; font-weight: 600; color: #1677FF;")
+
+        self.progress_bar = AnimatedProgressBar(1.0)
+        self.progress_bar.setMaximumHeight(22)
+        self.progress_bar.setStyleSheet(
+            "QProgressBar { border: 1px solid #D9D9D9; border-radius: 6px; background: #F5F5F5; text-align: center; font-size: 12px; color: #262626; }"
+            "QProgressBar::chunk { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #1677FF, stop:1 #69B1FF); border-radius: 5px; }"
+        )
+
+        self.log_view = QPlainTextEdit()
+        self.log_view.setReadOnly(True)
+        self.log_view.setMaximumHeight(80)
+        self.log_view.setStyleSheet(
+            "QPlainTextEdit { background: #1F1F1F; color: #B0B0B0; border: 1px solid #333; border-radius: 6px;"
+            " font-family: 'Consolas', 'Courier New', monospace; font-size: 11px; padding: 8px; }"
+        )
+
+        pa.addWidget(self.status_label)
+        pa.addWidget(self.progress_bar)
+        pa.addWidget(self.log_view)
+        layout.addWidget(self.progress_area)
+
+        # ── 按钮区 ──
+        self.button_layout = QHBoxLayout()
+        self.button_layout.addStretch()
+
+        self.cancel_btn = QPushButton("取消安装")
+        self.cancel_btn.setStyleSheet(
+            "QPushButton { background: #FFF; color: #FF4D4F; border: 1px solid #FF4D4F; border-radius: 6px;"
+            " padding: 8px 16px; font-size: 13px; }"
+            "QPushButton:hover { background: #FFF1F0; }"
+        )
+        self.cancel_btn.setVisible(False)
+        self.button_layout.addWidget(self.cancel_btn)
+
+        self.start_btn = QPushButton("开始安装")
+        self.start_btn.setStyleSheet(
+            "QPushButton { background: #1677FF; color: #FFF; border: none; border-radius: 6px;"
+            " padding: 8px 20px; font-size: 14px; font-weight: 600; }"
+            "QPushButton:hover { background: #4096FF; }"
+        )
+        self.button_layout.addWidget(self.start_btn)
+        layout.addLayout(self.button_layout)
+
+        # ── 信号 ──
+        self.start_btn.clicked.connect(self._validate_and_start)
+
+    def _browse_path(self) -> None:
+        current = self.path_input.text().strip()
+        folder = QFileDialog.getExistingDirectory(self, "选择 VS Code 安装目录", current)
+        if folder:
+            self.path_input.setText(folder)
+
+    def _validate_and_start(self) -> None:
+        if self.kind == "vscode":
+            path = self.path_input.text().strip()
+            try:
+                path.encode("ascii")
+            except UnicodeEncodeError:
+                reply = QMessageBox.warning(
+                    self, "路径包含非英文字符",
+                    "检测到安装路径中包含中文字符或特殊字符，可能导致安装失败或运行异常。\n\n"
+                    "强烈建议使用纯英文路径（例如 C:\\Tools\\VSCode）。\n\n"
+                    "是否仍然使用当前路径？",
+                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+                )
+                if reply == QMessageBox.No:
+                    return
+            self.install_path = path
+        self.create_shortcut = self.shortcut_cb.isChecked()
+        self.accept()
+
+    def show_progress(self, percent: int, message: str) -> None:
+        """更新进度（由外部 InstallTask 调用）。"""
+        if not self.progress_area.isVisible():
+            self.progress_area.setVisible(True)
+            self.cancel_btn.setVisible(True)
+            self.start_btn.setVisible(False)
+            # 禁用上半区输入
+            for w in self.findChildren(QWidget):
+                if w not in (self.progress_area, self.cancel_btn, self.start_btn):
+                    try:
+                        w.setEnabled(False)
+                    except Exception:
+                        pass
+        self.progress_bar.set_smooth_value(percent)
+        self.status_label.setText(message)
+        # 追加到日志
+        from datetime import datetime
+        ts = datetime.now().strftime("%H:%M:%S")
+        self.log_view.appendPlainText(f"[{ts}] {message}")
+
+
+# ══════════════════════════════════════════════════════════════
+#  原 _InstallConfirmDialog 保留（回退 / 兼容）
+# ══════════════════════════════════════════════════════════════
+
+class _InstallConfirmDialog(QDialog):
+    """安装前询问：安装路径 + 是否创建桌面快捷方式 + 路径英文提醒。"""
+
+    def __init__(self, kind: str, default_path: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.kind = kind
+        title = "安装 VS Code" if kind == "vscode" else "安装 Python"
+        self.setWindowTitle(title)
+        self.setMinimumWidth(500)
+        self.install_path = default_path
+        self.create_shortcut = True
+
+        layout = QVBoxLayout(self)
+        layout.setSpacing(16)
+        layout.setContentsMargins(24, 20, 24, 20)
+
+        # 标题
+        heading = QLabel(title)
+        heading.setStyleSheet("font-size: 16px; font-weight: 700; color: #1F1F1F;")
+        layout.addWidget(heading)
+
+        # 提示
+        if kind == "vscode":
+            hint_text = (
+                "⚠ 请注意：\n"
+                "• 安装路径请使用纯英文路径（不要包含中文、空格），防止后期报错\n"
+                "• VS Code 安装后会自动加入系统 PATH"
+            )
+        else:
+            hint_text = (
+                "⚠ 请注意：\n"
+                "• Python MSIX 将安装到系统默认位置（Windows 应用目录）\n"
+                "• 安装路径请使用纯英文路径，不要包含中文或特殊字符"
+            )
+        hint = QLabel(hint_text)
+        hint.setStyleSheet("font-size: 13px; color: #FA8C16; background: #FFF7E6; border-radius: 6px; padding: 12px;")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+
+        form = QFormLayout()
+        form.setSpacing(10)
+
+        if kind == "vscode":
+            path_row = QHBoxLayout()
+            self.path_input = QLineEdit(default_path)
+            self.path_input.setMinimumHeight(32)
+            self.path_input.setStyleSheet(
+                "QLineEdit { border: 1px solid #D9D9D9; border-radius: 6px; padding: 0 10px;"
+                " font-size: 13px; color: #262626; background: #FFF; }"
+                "QLineEdit:focus { border-color: #1677FF; }"
+            )
+            browse_btn = AnimatedButton("浏览…", "secondary", False, 1.0)
+            browse_btn.setFixedWidth(80)
+            browse_btn.clicked.connect(self._browse_path)
+            path_row.addWidget(self.path_input, 1)
+            path_row.addWidget(browse_btn)
+            form.addRow("安装路径：", path_row)
+        else:
+            py_path_hint = QLabel(
+                "Python MSIX 只能安装到系统默认位置（%LOCALAPPDATA%\\Microsoft\\WindowsApps），\n"
+                "无需选择路径。"
+            )
+            py_path_hint.setStyleSheet("font-size: 12px; color: #8C8C8C;")
+            py_path_hint.setWordWrap(True)
+            form.addRow("安装位置：", py_path_hint)
+
+        self.shortcut_cb = QCheckBox("在桌面创建快捷方式（推荐）")
+        self.shortcut_cb.setChecked(True)
+        self.shortcut_cb.setStyleSheet("font-size: 14px; color: #262626; spacing: 8px;")
+
+        if kind == "vscode":
+            self.autostart_cb = QCheckBox('添加"添加到 PATH"（命令行可用 code 启动）')
+            self.autostart_cb.setChecked(True)
+            self.autostart_cb.setStyleSheet("font-size: 14px; color: #262626; spacing: 8px;")
+        else:
+            self.autostart_cb = None
+
+        layout.addLayout(form)
+        layout.addWidget(self.shortcut_cb)
+        if self.autostart_cb:
+            layout.addWidget(self.autostart_cb)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.button(QDialogButtonBox.Ok).setText("开始安装")
+        buttons.button(QDialogButtonBox.Ok).setStyleSheet(
+            "QPushButton { background: #1677FF; color: #FFF; border: none; border-radius: 6px;"
+            " padding: 8px 20px; font-size: 14px; font-weight: 600; }"
+            "QPushButton:hover { background: #4096FF; }"
+        )
+        buttons.accepted.connect(self._validate_and_accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def _browse_path(self) -> None:
+        current = self.path_input.text().strip()
+        folder = QFileDialog.getExistingDirectory(self, "选择 VS Code 安装目录", current)
+        if folder:
+            self.path_input.setText(folder)
+
+    def _validate_and_accept(self) -> None:
+        if self.kind == "vscode":
+            path = self.path_input.text().strip()
+            try:
+                path.encode("ascii")
+            except UnicodeEncodeError:
+                reply = QMessageBox.warning(
+                    self, "路径包含非英文字符",
+                    "检测到安装路径中包含中文字符或特殊字符，可能导致安装失败或运行异常。\n\n"
+                    "强烈建议使用纯英文路径（例如 C:\\Tools\\VSCode）。\n\n"
+                    "是否仍然使用当前路径？",
+                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+                )
+                if reply == QMessageBox.No:
+                    return
+            self.install_path = path
+        self.create_shortcut = self.shortcut_cb.isChecked()
+        self.accept()
+
+
 # ══════════════════════════════════════════════════════════════════
 #  ConfigSetupPage  (merged: env check + setup)
 # ══════════════════════════════════════════════════════════════════
@@ -130,7 +433,7 @@ class ConfigSetupPage(QWidget):
         # ── card 1: VS Code ──────────────────────────────────────
         self.vscode_card = _ConfigCard(
             "vscode", "💻", "VS Code", "待检测",
-            "检测通过即可使用", "安装 VS Code", animation_factor, self,
+            "点击右侧按钮检测是否已安装", "检测安装状态", animation_factor, self,
         )
         self.vscode_card.action_btn.clicked.connect(lambda: self._install("vscode"))
         sc.addWidget(self.vscode_card)
@@ -138,7 +441,7 @@ class ConfigSetupPage(QWidget):
         # ── card 2: Python ───────────────────────────────────────
         self.python_card = _ConfigCard(
             "python", "🐍", "Python 环境", "待检测",
-            "检测通过即可使用", "安装 Python", animation_factor, self,
+            "点击右侧按钮检测是否已安装", "检测安装状态", animation_factor, self,
         )
         self.python_card.action_btn.clicked.connect(lambda: self._install("python"))
         sc.addWidget(self.python_card)
@@ -147,7 +450,7 @@ class ConfigSetupPage(QWidget):
         api = self.config.api
         self.api_card = _ConfigCard(
             "api", "🔑", "AI 模型 API", "待检测",
-            "填写 API 地址和密钥后方可使用", "填写配置", animation_factor, self,
+            "填写 API 地址和密钥，部署时将自动写入 VS Code 模型配置", "填写配置", animation_factor, self,
         )
         self.api_card.action_btn.clicked.connect(self._toggle_api_form)
         sc.addWidget(self.api_card)
@@ -201,10 +504,10 @@ class ConfigSetupPage(QWidget):
         af.addLayout(af_actions)
         sc.addWidget(self.api_form)
 
-        # ── card 4: 目标文件夹 ───────────────────────────────────
+        # ── card 4: 智能体安装路径 ───────────────────────────────
         self.target_card = _ConfigCard(
-            "target", "📁", "目标文件夹", "待检测",
-            "选择 Agent 部署到的目标目录", "选择文件夹", animation_factor, self,
+            "target", "📁", "智能体安装路径", "待选择",
+            "Agent 将整体作为子文件夹复制到所选目录（不要选择根目录或桌面根路径）", "选择路径", animation_factor, self,
         )
         self.target_card.action_btn.clicked.connect(self._browse_target)
         sc.addWidget(self.target_card)
@@ -251,8 +554,7 @@ class ConfigSetupPage(QWidget):
         actions.addWidget(self.continue_btn)
         layout.addLayout(actions)
 
-        # auto-run check on first show
-        QTimer.singleShot(100, self.run_check)
+        # auto-run check on first show — 移除，改为用户手动点击
 
     # ══════════════════════════════════════════════════════════════
     #  check
@@ -288,16 +590,35 @@ class ConfigSetupPage(QWidget):
             state = "success" if r.ok else "error"
             card.set_status(state, r.message)
             if r.key == "vscode":
-                card.hint.setText("已安装" if r.ok else "未检测到，请点击右侧安装")
+                if r.ok:
+                    card.hint.setText("已安装 — " + r.message)
+                    card.action_btn.setText("已安装")
+                    card.action_btn.setEnabled(False)
+                else:
+                    card.hint.setText("未检测到，点击右侧按钮安装")
+                    card.action_btn.setText("安装 VS Code")
+                    card.action_btn.setEnabled(True)
             elif r.key == "python":
-                card.hint.setText(r.message if r.ok else "未检测到，请点击右侧安装")
+                if r.ok:
+                    card.hint.setText("已安装 — " + r.message)
+                    card.action_btn.setText("已安装")
+                    card.action_btn.setEnabled(False)
+                else:
+                    card.hint.setText("未检测到，点击右侧按钮安装")
+                    card.action_btn.setText("安装 Python")
+                    card.action_btn.setEnabled(True)
             elif r.key == "api":
-                card.hint.setText("已配置" if r.ok else "未配置，点击右侧填写 API 信息")
-                # auto-expand form if not configured
+                if r.ok:
+                    card.hint.setText("已配置，部署时将写入 VS Code 模型设置")
+                else:
+                    card.hint.setText("未配置，点击右侧填写 API 信息")
                 if not r.ok:
                     self.api_form.setVisible(True)
             elif r.key == "target":
-                card.hint.setText(r.message if r.ok else "未选择，请点击右侧浏览")
+                if r.ok:
+                    card.hint.setText("已选择 → " + str(r.message))
+                else:
+                    card.hint.setText("未选择，Agent 将部署到所选目录下的独立子文件夹中")
                 if not r.ok:
                     self.target_form.setVisible(True)
             if not r.ok:
@@ -322,12 +643,60 @@ class ConfigSetupPage(QWidget):
     # ══════════════════════════════════════════════════════════════
 
     def _install(self, kind: str) -> None:
-        task = InstallTask(kind)
-        task.signals.results.connect(lambda _: QMessageBox.information(self, "安装完成", "安装命令已执行完成。"))
-        task.signals.error.connect(lambda msg: QMessageBox.warning(self, "安装失败", msg))
+        import os
+        # 先检测是否已安装
+        checker = EnvChecker(self.config)
+        if kind == "vscode":
+            result = checker.check_vscode()
+        else:
+            result = checker.check_python()
+
+        if result.ok:
+            QMessageBox.information(self, "已安装", f"{result.name} 已安装：{result.message}")
+            self.run_check()
+            return
+
+        # 弹出自定义安装确认对话框（新版本·带进度）
+        if kind == "vscode":
+            default_path = str(Path(os.environ.get("ProgramFiles", "C:\\Program Files")) / "Microsoft VS Code")
+        else:
+            default_path = ""
+
+        dlg = _InstallProgressDialog(kind, default_path, self)
+        if dlg.exec() != QDialog.Accepted:
+            return  # 用户取消
+
+        # 启动安装任务
+        # 顶部 LoadingBar → 不确定进度模式（来回扫描）
+        self.loading_bar.start_indeterminate()
+
+        task = InstallTask(kind, install_path=dlg.install_path, create_shortcut=dlg.create_shortcut)
+        task.signals.progress.connect(lambda pct, msg: dlg.show_progress(pct, msg))
+        task.signals.done.connect(lambda: self._on_install_done(kind, dlg))
+        task.signals.error.connect(lambda err: self._on_install_error(kind, err, dlg))
+        task.signals.cancelled.connect(lambda: self._on_install_cancelled(kind, dlg))
+        dlg.cancel_btn.clicked.connect(task.cancel)
         task.signals.done.connect(self._clear_task)
         self.current_task = task
         self.thread_pool.start(task)
+
+    def _on_install_done(self, kind: str, dlg: _InstallProgressDialog) -> None:
+        self.loading_bar.finish()
+        name = "VS Code" if kind == "vscode" else "Python"
+        dlg.show_progress(100, f"{name} 安装完成！")
+        QMessageBox.information(self, "安装完成", f"{name} 已安装成功。\n请点击「重新检测」确认安装状态。")
+        self.run_check()
+
+    def _on_install_error(self, kind: str, msg: str, dlg: _InstallProgressDialog) -> None:
+        self.loading_bar.finish()
+        dlg.show_progress(0, f"安装失败: {msg}")
+        QMessageBox.warning(self, "安装失败", msg)
+        self.run_check()
+
+    def _on_install_cancelled(self, kind: str, dlg: _InstallProgressDialog) -> None:
+        self.loading_bar.finish()
+        dlg.show_progress(0, "安装已取消")
+        self.run_check()
 
     # ══════════════════════════════════════════════════════════════
     #  API form

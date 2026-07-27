@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import json
+import threading
 import urllib.request
 import urllib.error
 
 from PySide6.QtCore import QObject, QRunnable, Signal, Slot
 
 from core.env_checker import EnvChecker, CheckResult
-from core.installer import install_python_msix, install_vscode
+from core.installer import install_python_msix, install_vscode, install_vscode_with_progress
 
 
 class WorkerSignals(QObject):
@@ -21,6 +22,14 @@ class ApiTestSignals(QObject):
     success = Signal(str)   # 成功时携带模型名
     failure = Signal(str)   # 失败时携带错误描述
     done = Signal()
+
+
+class InstallSignals(QObject):
+    """专用于安装任务进度和取消的信号。"""
+    progress = Signal(int, str)  # (percent: int, message: str)
+    done = Signal()
+    error = Signal(str)
+    cancelled = Signal()
 
 
 class EnvCheckTask(QRunnable):
@@ -40,23 +49,37 @@ class EnvCheckTask(QRunnable):
 
 
 class InstallTask(QRunnable):
-    def __init__(self, kind: str) -> None:
+    def __init__(self, kind: str, install_path: str = "", create_shortcut: bool = True) -> None:
         super().__init__()
         self.kind = kind
-        self.signals = WorkerSignals()
+        self.install_path = install_path
+        self.create_shortcut = create_shortcut
+        self.signals = InstallSignals()
+        self._cancel_event = threading.Event()
+
+    def cancel(self) -> None:
+        self._cancel_event.set()
 
     @Slot()
     def run(self) -> None:
         try:
             if self.kind == "vscode":
-                install_vscode()
+                install_vscode_with_progress(
+                    self.install_path,
+                    self.create_shortcut,
+                    progress_callback=lambda pct, msg: self.signals.progress.emit(pct, msg),
+                    cancel_event=self._cancel_event,
+                )
             elif self.kind == "python":
-                install_python_msix()
+                install_python_msix(self.create_shortcut)
+                self.signals.progress.emit(100, "安装完成")
             else:
                 raise RuntimeError("未知安装任务。")
-            self.signals.results.emit([])
         except Exception as exc:
-            self.signals.error.emit(str(exc))
+            if self._cancel_event.is_set():
+                self.signals.cancelled.emit()
+            else:
+                self.signals.error.emit(str(exc))
         finally:
             self.signals.done.emit()
 

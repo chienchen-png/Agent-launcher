@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from core.resources import ensure_resources
@@ -17,12 +18,14 @@ def main() -> int:
     for path in (DIST, BUILD):
         if path.exists():
             shutil.rmtree(path)
+    icon = ROOT / "assets" / "icon.ico"
     command = [
-        "pyinstaller",
+        sys.executable, "-m", "PyInstaller",
         "--noconfirm",
         "--clean",
         "--onedir",
         "--windowed",
+        "--icon", str(icon),
         "--name",
         "FinanceReconAgentLauncher",
         "--add-data",
@@ -31,6 +34,9 @@ def main() -> int:
         f"{ROOT / 'Agents'};Agents",
         "--add-data",
         f"{ROOT / 'Installers'};Installers",
+        "--collect-all", "core",
+        "--collect-all", "pages",
+        "--collect-all", "widgets",
         str(ENTRY),
     ]
     return subprocess.call(command, cwd=ROOT)

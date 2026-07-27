@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/PySide6-6.11-green?logo=qt" alt="PySide6" />
   <img src="https://img.shields.io/badge/platform-Windows_10/11-lightgrey?logo=windows" alt="Platform" />
   <img src="https://img.shields.io/badge/license-MIT-yellow" alt="License" />
-  <img src="https://img.shields.io/badge/version-1.0.0-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-1.1.0-blue" alt="Version" />
 </p>
 
 ---
@@ -27,15 +27,17 @@
 
 | 功能 | 说明 |
 |:---|:---|
-| 🔍 **智能体发现** | 自动扫描 Template 目录中的 Agent，解析 README 信息展示在卡片列表中 |
+| 🔍 **智能体发现** | 自动扫描 Agents 目录中的 Agent，解析 README 信息展示在卡片列表中 |
 | 📄 **PDF 预览** | 选中 Agent 后可查看完整的功能介绍文档（内嵌 PDF 阅读器，支持缩放/翻页） |
 | 🔐 **邀请码登录** | 使用须知强制确认 + 邀请码验证，确保使用行为合法合规 |
 | 🩺 **环境检测** | 自动检测 VS Code、Python、AI API 连通性、目标文件夹状态 |
-| 📦 **一键安装** | 内置 VS Code 和 Python 安装包，点击按钮即可静默安装 |
+| 📦 **一键安装** | 内置 VS Code 和 Python 安装包，点击按钮即可安装，弹窗内实时显示进度和日志 |
 | 🔗 **API 配置** | 支持 OpenAI 兼容接口（DeepSeek / 通义千问 / 本地模型等），一键测试连通性 |
-| 🔧 **部署执行** | 三步自动化：复制 Agent 模板 → 写入 VS Code 配置 → 启动 VS Code 工作区 |
-| ❌ **取消回滚** | 部署中途取消会自动清理已复制的文件，不留残留 |
-| 🎨 **精美 UI** | 自定义 QSS 渲染，卡片动效、渐变加载条、状态指示器切换动画、按钮光泽特效 |
+| 🧩 **扩展自动安装** | 部署时自动安装中文语言包、DeepSeek、Draw.io、Office Viewer 四个扩展 |
+| 🛡️ **匿名访问** | `chat.allowAnonymousAccess` 配置，绕过 GitHub 登录，纯第三方 API 驱动聊天 |
+| 🔧 **部署执行** | 三步自动化：复制 Agent 模板 → 写入 VS Code 配置 → 启动 VS Code + 安装扩展 |
+| ❌ **取消回滚** | 部署/安装中途取消会自动清理已写入的文件，不留残留 |
+| 🎨 **精美 UI** | 自定义 QSS 渲染，卡片动效、渐变加载条、安装进度弹窗、按钮光泽特效 |
 
 ---
 
@@ -57,7 +59,7 @@
 │              │                                          │
 │              │         [下一步：环境与配置]               │
 ├──────────────┴──────────────────────────────────────────┤
-│  v1.0.0                                                │
+│  v1.1.0                                                │
 └─────────────────────────────────────────────────────────┘
 ```
 
@@ -128,9 +130,15 @@
 ├── Agents/                      # 智能体（直接读取，启动器部署源）
 │   └── Finance Recon Agent/     # 财务智能校验智能体
 │
+├── installer/                   # 安装包构建
+│   ├── build_installer.py       # 单文件安装包构建脚本
+│   └── setup_app.py             # 安装向导（PySide6）
+│
 ├── Installers/                  # 离线安装包（首次运行时自动复制）
 ├── log/                         # 部署日志
 └── dist/                        # 打包输出（构建时生成）
+    ├── FinanceReconAgentLauncher/   # 主应用（--onedir 模式）
+    └── AgentLauncher_Setup.exe      # 单文件安装包
 ```
 
 ---
@@ -184,7 +192,7 @@ python build.py
 
 ---
 
-## 🔄 工作流程
+## � 工作流程
 
 ```mermaid
 graph TB
@@ -205,9 +213,12 @@ graph TB
     L -->|已选择| N[🚀 开始部署]
     M --> N
     N --> O[📋 复制 Agent 文件]
-    O --> P[⚙️ 写入 VS Code 配置]
-    P --> Q[💻 启动 VS Code]
-    Q --> R[🎉 部署完成]
+    O --> P[⚙️ 写入 VS Code 全局配置]
+    P --> Q[🌐 写入 BYOK 模型配置]
+    Q --> R[💻 启动 VS Code 工作区]
+    R --> S[🧩 自动安装 4 个扩展]
+    S --> T[🔓 匿名访问自动激活]
+    T --> U[🎉 部署完成]
 ```
 
 ---
@@ -258,11 +269,35 @@ python build.py
 ```
 
 打包配置：
-- **模式**：`--onedir`（独立文件夹，启动快，杀软误报低）
-- **资源**：自动复制 `assets/`、`Templates/`、`Installers/`
+- **模式**：`--onedir`（独立文件夹，启动快，杀软误报低），使用 `--collect-all` 强制打包所有包
+- **资源**：自动复制 `assets/`、`Agents/`、`Installers/`
 - **产物**：`dist/FinanceReconAgentLauncher/` 可直接分发
 
 > ⚠️ **注意**：`Installers/` 目录下的安装包（约 150MB+）不会被 Git 追踪，打包前请手动放入。
+
+### 构建安装包
+
+```bash
+python installer/build_installer.py
+```
+输出：`dist/AgentLauncher_Setup.exe`（约 408MB 单文件安装包，内含安装向导）
+
+---
+
+## 🆕 v1.1.0 更新说明
+
+| 更新 | 说明 |
+|------|------|
+| 📊 **安装进度弹窗** | VS Code 安装时弹窗内实时显示带百分比的进度条 + 深色日志终端追尾 |
+| ❌ **取消安装** | 安装过程中可随时点击「取消安装」按钮，安全终止子进程 |
+| 🔄 **不确定进度模式** | 长时间任务（检测/安装）顶部进度条来回扫动，区分检测和安装两个阶段 |
+| 🛡️ **BYOK 零 Copilot 依赖** | 通过 `chatLanguageModels.json` + `customendpoint` 配置，纯第三方 API 驱动 |
+| 🔓 **匿名访问** | `chat.allowAnonymousAccess` 自动激活，新电脑无需 GitHub 登录即可使用聊天 |
+| 🤖 **双模型部署** | 自动配置 `deepseek-v4-pro`（主模型）+ `deepseek-v4-flash`（快速模型） |
+| 🧩 **扩展自动安装** | 中文语言包 + DeepSeek for Copilot + Draw.io + Office Viewer 一键安装 |
+| 🖥️ **桌面快捷方式** | 安装完毕后自动在桌面创建 VS Code 快捷方式 |
+| 🔍 **智能路径检测** | 注册表扫描 + 自定义路径搜索，安装后准确定位 VS Code |
+| 🌐 **中文界面** | 部署后自动安装语言包，第二次启动即显示中文界面 |
 
 ---
 
@@ -292,5 +327,5 @@ python build.py
 ---
 
 <p align="center">
-  <sub>Made with ❤️ · Agent Launcher v1.0.0 · 让 AI 部署不再有门槛</sub>
+  <sub>Made with ❤️ · Agent Launcher v1.1.0 · 让 AI 部署不再有门槛</sub>
 </p>
