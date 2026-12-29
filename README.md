@@ -1,5 +1,12 @@
 # Agent Launcher
 
+![Windows 10/11](https://img.shields.io/badge/Windows_10%2F11-0078D4?style=flat)
+![Python 3.11+](https://img.shields.io/badge/Python_3.11%2B-3776AB?style=flat&logo=python&logoColor=white)
+![PySide6 6.11.1](https://img.shields.io/badge/PySide6_6.11.1-287B47?style=flat&logo=qt&logoColor=white)
+![PyMuPDF](https://img.shields.io/badge/PyMuPDF-B33C35?style=flat)
+![PyInstaller](https://img.shields.io/badge/PyInstaller-40516B?style=flat)
+[![License MIT](https://img.shields.io/badge/License-MIT-blue.svg)](#许可证)
+
 **面向 Windows 的 VS Code 智能体部署工具，适用于无法直连 GitHub 的企业办公环境。**
 
 财务部门要把同一套 AI 对账流程交给几十名同事。每个人都要安装软件、配置模型、复制业务规则和工具脚本，最后还要确认 VS Code 打开了正确的工作区。只要其中一步不同，同事们看到的助手和能执行的任务就可能不同。
